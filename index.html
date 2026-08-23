@@ -1639,25 +1639,32 @@
         clearAllBotStates();
 
         if (act.includes('sleep')) {
+            const MAX_SLEEP_SECONDS = 600; // güvenlik üst sınırı: 10 dakikadan uzun bekleme mantıksız kabul edilir
             const sleepMatch = act.match(/sleep-?(\d+)/);
-            const totalDuration = sleepMatch ? parseInt(sleepMatch[1], 10) : 60;
+            let totalDuration = sleepMatch ? parseInt(sleepMatch[1], 10) : 60;
+            if (!Number.isFinite(totalDuration) || totalDuration <= 0) totalDuration = 60;
+            if (totalDuration > MAX_SLEEP_SECONDS) totalDuration = MAX_SLEEP_SECONDS;
+
             const sleepInfoRef = ref(db, 'suarez/sleepInfo');
 
             // Transaction: birden fazla kullanıcı aynı anda tetiklese bile
             // sadece TEK bir başlangıç zamanı kaydedilir, herkes ona göre hesaplar.
             runTransaction(sleepInfoRef, (info) => {
-                if (info && info.key === act && info.end) {
-                    return info; // Aynı sleep turu devam ediyor, dokunma
+                const isSameRound = info && info.key === act && info.end;
+                const isSaneEnd = isSameRound && (info.end - getServerNow()) <= MAX_SLEEP_SECONDS * 1000;
+                if (isSaneEnd) {
+                    return info; // Aynı sleep turu devam ediyor ve süre mantıklı, dokunma
                 }
-                // Yeni sleep turu - SUNUCU saatine göre bitiş zamanı belirle
+                // Yeni sleep turu ya da eskisi bozuk/aşırı uzun - SUNUCU saatine göre yeniden kur
                 return { key: act, end: getServerNow() + totalDuration * 1000 };
             }).then((result) => {
                 const info = result.snapshot.val();
                 const remainingMs = info.end - getServerNow();
-                const seconds = remainingMs > 0 ? Math.ceil(remainingMs / 1000) : 0;
+                let seconds = remainingMs > 0 ? Math.ceil(remainingMs / 1000) : 0;
+                if (seconds > MAX_SLEEP_SECONDS) seconds = MAX_SLEEP_SECONDS;
                 startSureliBekleme(seconds);
             });
-        } else if (act.includes('ban')) {
+        }else if (act.includes('ban')) {
             triggerBan();
         } else if (act.includes('charging')) {
             botBtn.classList.add('state-charging');
