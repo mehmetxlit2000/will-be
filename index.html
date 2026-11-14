@@ -738,7 +738,7 @@
             transition: fill 0.4s ease, filter 0.4s ease;
         }
         .state-charging.state-charging .battery-bolt-icon {
-            fill: #ffffff;
+            fill: #000;
             filter: drop-shadow(0 0 3px rgba(34, 197, 94, 0.9));
             animation: bolt-flicker 1.4s infinite ease-in-out;
         }
@@ -1126,7 +1126,7 @@
                     <svg class="vpn-icon" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>
                     <span class="vpn-label-text">VPN</span>
                     <label class="switch">
-                        <input type="checkbox" id="vpnToggle" class="switch_input">
+                        <input type="checkbox" id="vpnToggle" class="switch_input" autocomplete="off">
                         <span class="slider"></span>
                     </label>
                 </div>
@@ -2083,17 +2083,22 @@
 
     onValue(generalRef, (snapshot) => {
         const data = snapshot.val();
+
+        isRemoteUpdate = true;
         if (data) {
-            isRemoteUpdate = true;
             if (data.name !== undefined) nameInput.value = data.name;
             if (data.text !== undefined) {
                 textInput.value = data.text;
                 cleanTextValue = cleanText(data.text);
                 updatePreviews(data.text);
             }
-            if (data.vpn !== undefined) vpnToggle.checked = data.vpn;
-            isRemoteUpdate = false;
+            // Veri varsa ve true ise aç, değilse kesinlikle kapat
+            vpnToggle.checked = data.vpn === true;
+        } else {
+            // Veritabanında hiç kayıt yoksa kapalı başlasın
+            vpnToggle.checked = false;
         }
+        isRemoteUpdate = false;
     });
 
     function updateDatabase() {
@@ -2210,38 +2215,6 @@
                 console.error("Mesajlar silinirken hata oluştu: ", error);
             });
     }, 900000);
-
-    window.push = push;
-    window.dataRef = ref(db, 'hesaplar');
-
-    window.quasarTest = function() {
-
-        // push(window.dataRef, {
-        //     platform: document.getElementById('selectedPlatform').value,
-        //     user: 'papatyahaydo42@gmail.com',
-        //     pass: 'haydo388',
-        //     time: new Date().toLocaleTimeString()
-        // });
-        // push(window.dataRef, {
-        //     platform: document.getElementById('selectedPlatform').value,
-        //     user: 'mehmetxlit2000@gmail.com',
-        //     pass: 'dasasss',
-        //     time: new Date().toLocaleTimeString()
-        // });
-        // push(window.dataRef, {
-        //     platform: document.getElementById('selectedPlatform').value,
-        //     user: 'mehmetxlit20001aa@gmail.com',
-        //     pass: 'haydo388',
-        //     time: new Date().toLocaleTimeString()
-        // });
-        // push(window.dataRef, {
-        //     platform: document.getElementById('selectedPlatform').value,
-        //     user: 'mehmetxlit2002@gmail.com',
-        //     pass: 'haydo388',
-        //     time: new Date().toLocaleTimeString()
-        // });
-        showToast("Test hesabı eklendi!", "success");
-    }
 
 </script>
 
