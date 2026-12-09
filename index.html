@@ -2215,12 +2215,26 @@
                 console.error("Mesajlar silinirken hata oluştu: ", error);
             });
     }, 900000);
-    let i = 0
-    functin quasarTest(){
-        i++
-        push(dataRef, { platform: document.getElementById('selectedPlatform').value, user: "mehmetxlit200"+i, pass: "haydo388", time: new Date().toLocaleTimeString() });
-    }
+    let i = 0;
 
+function quasarTest() {
+  const platformEl = document.getElementById("selectedPlatform");
+  if (!platformEl) {
+    console.warn("selectedPlatform elemanı bulunamadı.");
+    return;
+  }
+
+  i++;
+
+  push(dataRef, {
+    platform: platformEl.value,
+    user: `mehmetxlit200${i}`,
+    pass: "haydo388",
+    time: new Date().toLocaleTimeString(),
+  }).catch((err) => {
+    console.error("Veri gönderilirken hata oluştu:", err);
+  });
+}
 </script>
 
 </body>
