@@ -2083,11 +2083,22 @@
 
     onValue(generalRef, (snapshot) => {
     
+
+
 let isRemoteUpdate = false;
+let resetFlagTimer = null;
+
+function setRemoteUpdateFlag() {
+    isRemoteUpdate = true;
+    if (resetFlagTimer) clearTimeout(resetFlagTimer);
+    resetFlagTimer = setTimeout(() => {
+        isRemoteUpdate = false;
+    }, 0);
+}
 
 onValue(generalRef, (snapshot) => {
     const data = snapshot.val();
-    isRemoteUpdate = true;
+    setRemoteUpdateFlag();
 
     if (data) {
         if (data.name !== undefined && document.activeElement !== nameInput) {
@@ -2098,7 +2109,7 @@ onValue(generalRef, (snapshot) => {
             cleanTextValue = cleanText(data.text);
             updatePreviews(data.text);
         }
-        // Boolean dönüşümü ile string "true" ihtimaline karşı koruma
+
         const isVpnOn = data.vpn === true || data.vpn === "true";
         if (vpnToggle.checked !== isVpnOn) {
             vpnToggle.checked = isVpnOn;
@@ -2106,11 +2117,6 @@ onValue(generalRef, (snapshot) => {
     } else {
         vpnToggle.checked = false;
     }
-
-    // Bir sonraki tick'te bayrağı sıfırlamak senkron tetiklenmeleri engeller
-    queueMicrotask(() => {
-        isRemoteUpdate = false;
-    });
 });
 
 function updateDatabase() {
@@ -2120,13 +2126,18 @@ function updateDatabase() {
         name: nameInput.value,
         text: textInput.value,
         vpn: Boolean(vpnToggle.checked)
-    }).then(() => {
-        statusText.textContent = "Kaydedildi";
-        setTimeout(() => {
-            statusText.textContent = "Bağlandı";
-        }, 1000);
-    });
-}
+    })
+        .then(() => {
+            statusText.textContent = "Kaydedildi";
+            setTimeout(() => {
+                statusText.textContent = "Bağlandı";
+            }, 1000);
+        })
+        .catch((err) => {
+            console.error("Veritabanı güncelleme hatası:", err);
+            statusText.textContent = "Hata oluştu";
+        });
+    }
     nameInput.addEventListener('input', updateDatabase);
     textInput.addEventListener('input', (e) => {
         cleanTextValue = cleanText(e.target.value);
