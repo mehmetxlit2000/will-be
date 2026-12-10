@@ -2081,36 +2081,51 @@
         parsedPreview.textContent = val ? val.split('').map(c => /[аеосрхуіѕАВЕКМНОНРСТХ\u200B\u200C\u200D\uFEFF\uFE00-\uFE0F]/.test(c) ? '🎅' : c).join('') : "-";
     }
 
-onValue(generalRef, (snapshot) => {
-        const data = snapshot.val();
+    let resetFlagTimer = null;
 
+    function setRemoteUpdateFlag() {
         isRemoteUpdate = true;
+        if (resetFlagTimer) clearTimeout(resetFlagTimer);
+        resetFlagTimer = setTimeout(() => {
+            isRemoteUpdate = false;
+        }, 0);
+    }
+
+    onValue(generalRef, (snapshot) => {
+        const data = snapshot.val();
+        setRemoteUpdateFlag();
+
         if (data) {
-            if (data.name !== undefined) nameInput.value = data.name;
-            if (data.text !== undefined) {
+            if (data.name !== undefined && document.activeElement !== nameInput) {
+                nameInput.value = data.name;
+            }
+            if (data.text !== undefined && document.activeElement !== textInput) {
                 textInput.value = data.text;
                 cleanTextValue = cleanText(data.text);
                 updatePreviews(data.text);
             }
-            // Veri varsa ve true ise aç, değilse kesinlikle kapat
-            vpnToggle.checked = data.vpn === true;
+            const isVpnOn = data.vpn === true || data.vpn === "true";
+            if (vpnToggle.checked !== isVpnOn) {
+                vpnToggle.checked = isVpnOn;
+            }
         } else {
-            // Veritabanında hiç kayıt yoksa kapalı başlasın
             vpnToggle.checked = false;
         }
-        isRemoteUpdate = false;
     });
 
     function updateDatabase() {
         if (isRemoteUpdate) return;
 
-        set(generalRef, {
+        update(generalRef, {
             name: nameInput.value,
             text: textInput.value,
-            vpn: vpnToggle.checked
+            vpn: Boolean(vpnToggle.checked)
         }).then(() => {
             statusText.textContent = "Kaydedildi";
             setTimeout(() => statusText.textContent = "Bağlandı", 1000);
+        }).catch((err) => {
+            console.error("Veritabanı güncelleme hatası:", err);
+            statusText.textContent = "Hata oluştu";
         });
     }
 
