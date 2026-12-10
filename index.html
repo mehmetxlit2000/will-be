@@ -2081,8 +2081,6 @@
         parsedPreview.textContent = val ? val.split('').map(c => /[аеосрхуіѕАВЕКМНОНРСТХ\u200B\u200C\u200D\uFEFF\uFE00-\uFE0F]/.test(c) ? '🎅' : c).join('') : "-";
     }
 
-    onValue(generalRef, (snapshot) => {
-    
 onValue(generalRef, (snapshot) => {
         const data = snapshot.val();
 
@@ -2114,7 +2112,7 @@ onValue(generalRef, (snapshot) => {
             statusText.textContent = "Kaydedildi";
             setTimeout(() => statusText.textContent = "Bağlandı", 1000);
         });
-    } VPN açık olmasına rağmen kendi kendine kapanıyor sorun ne
+    }
 
 
     nameInput.addEventListener('input', updateDatabase);
