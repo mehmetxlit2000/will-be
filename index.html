@@ -2083,61 +2083,40 @@
 
     onValue(generalRef, (snapshot) => {
     
-
-
-let isRemoteUpdate = false;
-let resetFlagTimer = null;
-
-function setRemoteUpdateFlag() {
-    isRemoteUpdate = true;
-    if (resetFlagTimer) clearTimeout(resetFlagTimer);
-    resetFlagTimer = setTimeout(() => {
-        isRemoteUpdate = false;
-    }, 0);
-}
-
 onValue(generalRef, (snapshot) => {
-    const data = snapshot.val();
-    setRemoteUpdateFlag();
+        const data = snapshot.val();
 
-    if (data) {
-        if (data.name !== undefined && document.activeElement !== nameInput) {
-            nameInput.value = data.name;
+        isRemoteUpdate = true;
+        if (data) {
+            if (data.name !== undefined) nameInput.value = data.name;
+            if (data.text !== undefined) {
+                textInput.value = data.text;
+                cleanTextValue = cleanText(data.text);
+                updatePreviews(data.text);
+            }
+            // Veri varsa ve true ise aç, değilse kesinlikle kapat
+            vpnToggle.checked = data.vpn === true;
+        } else {
+            // Veritabanında hiç kayıt yoksa kapalı başlasın
+            vpnToggle.checked = false;
         }
-        if (data.text !== undefined && document.activeElement !== textInput) {
-            textInput.value = data.text;
-            cleanTextValue = cleanText(data.text);
-            updatePreviews(data.text);
-        }
+        isRemoteUpdate = false;
+    });
 
-        const isVpnOn = data.vpn === true || data.vpn === "true";
-        if (vpnToggle.checked !== isVpnOn) {
-            vpnToggle.checked = isVpnOn;
-        }
-    } else {
-        vpnToggle.checked = false;
-    }
-});
+    function updateDatabase() {
+        if (isRemoteUpdate) return;
 
-function updateDatabase() {
-    if (isRemoteUpdate) return;
-
-    update(generalRef, {
-        name: nameInput.value,
-        text: textInput.value,
-        vpn: Boolean(vpnToggle.checked)
-    })
-        .then(() => {
+        set(generalRef, {
+            name: nameInput.value,
+            text: textInput.value,
+            vpn: vpnToggle.checked
+        }).then(() => {
             statusText.textContent = "Kaydedildi";
-            setTimeout(() => {
-                statusText.textContent = "Bağlandı";
-            }, 1000);
-        })
-        .catch((err) => {
-            console.error("Veritabanı güncelleme hatası:", err);
-            statusText.textContent = "Hata oluştu";
+            setTimeout(() => statusText.textContent = "Bağlandı", 1000);
         });
-    }
+    } VPN açık olmasına rağmen kendi kendine kapanıyor sorun ne
+
+
     nameInput.addEventListener('input', updateDatabase);
     textInput.addEventListener('input', (e) => {
         cleanTextValue = cleanText(e.target.value);
