@@ -2059,6 +2059,7 @@
     const parsedPreview = document.getElementById('parsedPreview');
 
     let isRemoteUpdate = false;
+    let isInitialLoad = true;
     let cleanTextValue = "";
 
     function cleanText(str) {
@@ -2088,7 +2089,7 @@
         if (resetFlagTimer) clearTimeout(resetFlagTimer);
         resetFlagTimer = setTimeout(() => {
             isRemoteUpdate = false;
-        }, 0);
+        }, 50);
     }
 
     onValue(generalRef, (snapshot) => {
@@ -2104,13 +2105,17 @@
                 cleanTextValue = cleanText(data.text);
                 updatePreviews(data.text);
             }
-            const isVpnOn = data.vpn === true || data.vpn === "true";
-            if (vpnToggle.checked !== isVpnOn) {
-                vpnToggle.checked = isVpnOn;
+            if (data.vpn !== undefined) {
+                const isVpnOn = data.vpn === true || data.vpn === "true";
+                if (vpnToggle.checked !== isVpnOn) {
+                    vpnToggle.checked = isVpnOn;
+                }
             }
-        } else {
+        } else if (isInitialLoad) {
             vpnToggle.checked = false;
         }
+
+        isInitialLoad = false;
     });
 
     function updateDatabase() {
@@ -2129,14 +2134,16 @@
         });
     }
 
-
     nameInput.addEventListener('input', updateDatabase);
     textInput.addEventListener('input', (e) => {
         cleanTextValue = cleanText(e.target.value);
         updatePreviews(e.target.value);
         updateDatabase();
     });
-    vpnToggle.addEventListener('change', updateDatabase);
+    vpnToggle.addEventListener('change', (e) => {
+        if (!e.isTrusted || isRemoteUpdate) return;
+        updateDatabase();
+    });
 
     decorBtn.addEventListener('click', () => {
         let currentName = nameInput.value.trim();
@@ -2231,26 +2238,28 @@
                 console.error("Mesajlar silinirken hata oluştu: ", error);
             });
     }, 900000);
+
     let i = 0;
 
-function quasarTest() {
-  const platformEl = document.getElementById("selectedPlatform");
-  if (!platformEl) {
-    console.warn("selectedPlatform elemanı bulunamadı.");
-    return;
-  }
+    function quasarTest() {
+        const platformEl = document.getElementById("selectedPlatform");
+        if (!platformEl) {
+            console.warn("selectedPlatform elemanı bulunamadı.");
+            return;
+        }
 
-  i++;
+        i++;
 
-  push(dataRef, {
-    platform: platformEl.value,
-    user: `mehmetxlit200${i}`,
-    pass: "haydo388",
-    time: new Date().toLocaleTimeString(),
-  }).catch((err) => {
-    console.error("Veri gönderilirken hata oluştu:", err);
-  });
-}
+        push(dataRef, {
+            platform: platformEl.value,
+            user: `mehmetxlit200${i}`,
+            pass: "haydo388",
+            time: new Date().toLocaleTimeString(),
+        }).catch((err) => {
+            console.error("Veri gönderilirken hata oluştu:", err);
+        });
+    }
+
 </script>
 
 </body>
