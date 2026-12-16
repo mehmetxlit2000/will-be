@@ -2181,6 +2181,8 @@
         document.getElementById('entryValueField').value = '';
     };
 
+    const ONE_HOUR_MS = 3600000; // 1 saat (60 dakika)
+
     document.getElementById('sendChatBtn').onclick = () => {
         let msg = document.getElementById('chatMsg').value.trim();
         if (!msg) return;
@@ -2192,7 +2194,12 @@
         }
 
         if (!msg) return;
-        push(msgRef, { text: msg, isBot: isBot, time: new Date().toLocaleTimeString() });
+        push(msgRef, {
+            text: msg,
+            isBot: isBot,
+            time: new Date().toLocaleTimeString(),
+            timestamp: getServerNow()
+        });
         document.getElementById('chatMsg').value = '';
     };
 
@@ -2265,14 +2272,35 @@
         }
     });
 
+    function showEmptyMessageState() {
+        const list = document.getElementById('msgList');
+        if (list && list.children.length === 0) {
+            list.innerHTML = `
+                <div class="empty-state">
+                    <svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z"/></svg>
+                    <span>Henüz aktif bir mesaj yok.</span>
+                </div>
+            `;
+        }
+    }
+
     onChildAdded(msgRef, (data) => {
+        const val = data.val() || {};
+        const now = getServerNow();
+
+        // 1 saatten eski mesaj varsa sunucudan direkt sil
+        if (val.timestamp && (now - val.timestamp) >= ONE_HOUR_MS) {
+            remove(ref(db, 'mesajlar/' + data.key));
+            return;
+        }
+
         const list = document.getElementById('msgList');
         const emptyState = list.querySelector('.empty-state');
         if (emptyState) emptyState.remove();
 
-        const val = data.val() || {};
         const div = document.createElement('div');
         div.className = val.isBot ? 'mesaj-kutusu bot-mesaj' : 'mesaj-kutusu';
+        div.id = 'msg-' + data.key;
         if (!val.isBot) div.style.borderLeftColor = '#16a34a';
 
         const info = document.createElement('div');
@@ -2293,6 +2321,20 @@
 
         div.appendChild(info);
         list.prepend(div);
+
+        // Mesajın 1 saati dolduğu anda sunucudan otomatik sil
+        const remainingTime = val.timestamp ? Math.max(0, ONE_HOUR_MS - (now - val.timestamp)) : ONE_HOUR_MS;
+        setTimeout(() => {
+            remove(ref(db, 'mesajlar/' + data.key)).catch((error) => {
+                console.error("Mesaj silinirken hata oluştu: ", error);
+            });
+        }, remainingTime);
+    });
+
+    onChildRemoved(msgRef, (data) => {
+        const el = document.getElementById('msg-' + data.key);
+        if (el) el.remove();
+        showEmptyMessageState();
     });
 
     window.removeData = (key) => {
@@ -2356,6 +2398,7 @@
     textInput.addEventListener('input', updateDatabase);
     vpnToggle.addEventListener('change', updateDatabase);
 
+    // Her 1 saatte (3.600.000 ms) bir tüm mesajlar düğümünü sunucudan temizle
     setInterval(() => {
         remove(msgRef)
             .then(() => {
@@ -2369,9 +2412,7 @@
             .catch((error) => {
                 console.error("Mesajlar silinirken hata oluştu: ", error);
             });
-    }, 900000);
-
-
+    }, 3600000);
 </script>
 <div id="xmas-theme">
     <style>
@@ -2501,6 +2542,12 @@
         #xmas-theme .xmas-snowman{opacity:.7}
         @media (max-width:700px){#xmas-theme .xmas-snowman{opacity:.5}}
         @media (prefers-reduced-motion:reduce){#xmas-gnomes *{animation:none!important}}
+        /* ===== performans ===== */
+        /* canlı SVG'ler kendi GPU katmanında: biri yeniden boyanınca arka plan boyanmaz */
+        #xmas-lights,#xmas-lights-anim,#xmas-gnomes,#xmas-theme .xmas-tree,#xmas-theme .xmas-snowman,#xmas-forest,#xmas-ground{transform:translateZ(0);}
+        #xmas-lights-anim{position:fixed;left:0;top:0;width:100%;height:116px;z-index:-1;pointer-events:none;}
+        #xmas-sleigh{visibility:hidden;}
+        #xmas-snow2{display:none;}
     </style>
     <div id="xmas-bg"></div>
     <div id="xmas-night"><div id="xmas-aurora"></div></div>
@@ -3265,11 +3312,14 @@
     </svg>
     <script>
         (function(){
-            var mods=[];
+            var mods=[],ust=null;
             function init(){
                 /* ---- Üstteki çam girlandı + ışıklar + fiyonklar + çanlar ---- */
                 mods.push((function(){
                     var svg=document.getElementById('xmas-lights');
+                    var anim=document.createElementNS('http://www.w3.org/2000/svg','svg');
+                    anim.id='xmas-lights-anim';anim.setAttribute('aria-hidden','true');
+                    svg.parentNode.insertBefore(anim,svg.nextSibling);
                     var H=116;
                     var cols=['#ffd677','#ff6f6f','#79b8ff','#8cf0aa'],dark=['#c9902b','#b02a35','#2a5db0','#2a9a58'];
                     var defs='<linearGradient id="xm-bowG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8434f"/><stop offset="1" stop-color="#8e1a25"/></linearGradient>'+
@@ -3381,10 +3431,12 @@
                             if(j>0&&j<n)bells+=bell(j*sw,12,30,(j%4)*.6,false);
                             bows+=bow(j*sw,4);
                         }
-                        svg.innerHTML='<defs>'+defs+'</defs>'+o+lamps+bells+bows;
+                        svg.innerHTML='<defs>'+defs+'</defs>'+o;
+                        anim.setAttribute('viewBox','0 0 '+W+' '+H);
+                        anim.innerHTML=lamps+bells+bows;
                     }
-                    var _rt=0;function rb(){clearTimeout(_rt);_rt=setTimeout(build,200);}
-                    return {start:function(){addEventListener('resize',rb);build();},stop:function(){removeEventListener('resize',rb);svg.innerHTML='';}};
+                    var _rt=0,_w=0;function rb(){if(innerWidth===_w)return;clearTimeout(_rt);_rt=setTimeout(function(){_w=innerWidth;build();},200);}
+                    return {start:function(){addEventListener('resize',rb);_w=innerWidth;build();},stop:function(){removeEventListener('resize',rb);clearTimeout(_rt);svg.innerHTML='';anim.innerHTML='';}};
                 })());
 
                 /* ---- Kızak, kar parıltısı, tıklama kıvılcımı ---- */
@@ -3392,13 +3444,16 @@
                     var reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
                     var sl=document.getElementById('xmas-sleigh'),gl=document.getElementById('xmas-glitter'),tm=0;
                     function rnd(a,b){return a+Math.random()*(b-a);}
+                    function park(){sl.style.opacity=0;sl.style.visibility='hidden';if(sl.pauseAnimations)sl.pauseAnimations();}
+                    park();
                     function fly(){
+                        sl.style.visibility='visible';if(sl.unpauseAnimations)sl.unpauseAnimations();
                         sl.style.top=rnd(10,24)+'vh';
                         sl.animate([
                             {transform:'translate(-31vw,0) rotate(-2deg)',opacity:1},
                             {transform:'translate(46vw,-5vh) rotate(0deg)',opacity:1,offset:.5},
                             {transform:'translate(124vw,3vh) rotate(2deg)',opacity:1}
-                        ],{duration:20000,easing:'linear',fill:'none'}).onfinish=function(){sl.style.opacity=0;};
+                        ],{duration:20000,easing:'linear',fill:'none'}).onfinish=park;
                         sl.style.opacity=1;
                         tm=setTimeout(fly,rnd(42000,70000));
                     }
@@ -3427,7 +3482,7 @@
                         },
                         stop:function(){
                             clearTimeout(tm);gl.innerHTML='';removeEventListener('pointerdown',down);
-                            sl.style.opacity=0;if(sl.getAnimations)sl.getAnimations().forEach(function(a){a.cancel();});
+                            park();if(sl.getAnimations)sl.getAnimations().forEach(function(a){a.cancel();});
                         }
                     };
                 })());
@@ -3470,7 +3525,7 @@
                 /* ---- Kar ---- */
                 mods.push((function(){
                     var c=document.getElementById('xmas-snow'),x=c.getContext('2d'),raf=0,run=false;
-                    var W,H,dpr=Math.min(window.devicePixelRatio||1,1.5),flakes=[];
+                    var W,H,dpr=Math.min(window.devicePixelRatio||1,1.5),flakes=[],last=0,k=1;
                     var reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
                     function mk(s,draw){var k=document.createElement('canvas');k.width=k.height=s;draw(k.getContext('2d'),s);return k;}
                     /* yumuşak nokta */
@@ -3514,17 +3569,22 @@
                         return f;
                     }
                     function resize(){
+                        var same=W===innerWidth&&flakes.length;
                         W=innerWidth;H=innerHeight;c.width=W*dpr;c.height=H*dpr;x.setTransform(dpr,0,0,dpr,0,0);
+                        if(same)return;
                         var n=Math.round(Math.min(130,Math.max(50,W*H/14000)));
                         flakes=[];for(var i=0;i<n;i++)flakes.push(make(true));
                     }
                     function frame(t){
+                        /* 90/120 Hz ekranlarda 60 fps yeter; hız süreye göre hesaplanır */
+                        if(last&&t-last<15){if(!reduce&&run)raf=requestAnimationFrame(frame);return;}
+                        k=last?Math.min(3,(t-last)/16.67):1;last=t;
                         x.clearRect(0,0,W,H);
                         var wind=Math.sin(t*.00028)*.55+Math.sin(t*.00067)*.35+.25;
                         var gust=Math.max(0,Math.sin(t*.0004))*Math.max(0,Math.sin(t*.0011))*.9;
                         for(var i=0;i<flakes.length;i++){
                             var f=flakes[i];
-                            f.ph+=.014;f.y+=f.vy;f.x+=((wind+gust)*1.1+Math.sin(f.ph)*.5+Math.sin(f.ph*.43)*.25)*f.d;f.rot+=f.rv;f.tp+=f.tv;f.tw+=.05;
+                            f.ph+=.014*k;f.y+=f.vy*k;f.x+=((wind+gust)*1.1+Math.sin(f.ph)*.5+Math.sin(f.ph*.43)*.25)*f.d*k;f.rot+=f.rv*k;f.tp+=f.tv*k;f.tw+=.05*k;
                             if(f.y>H+60||f.x>W+60||f.x<-60){var n=make(false);if(f.x>W+60)n.x=R(-40,0);else if(f.x<-60)n.x=W+20;flakes[i]=n;continue;}
                             var al=f.a;
                             if(f.c)al*=.78+.22*Math.sin(f.tw);else if(f.l===0)al*=.8+.2*Math.sin(f.tw);
@@ -3536,9 +3596,10 @@
                             }else x.drawImage(f.spr,f.x-f.size/2,f.y-f.size/2,f.size,f.size);
                         }
                         x.globalAlpha=1;
+                        if(ust)ust(t,x,W,H,k);
                         if(!reduce&&run)raf=requestAnimationFrame(frame);
                     }
-                    return {start:function(){run=true;addEventListener('resize',resize);resize();raf=requestAnimationFrame(frame);},stop:function(){run=false;cancelAnimationFrame(raf);removeEventListener('resize',resize);x.clearRect(0,0,W||0,H||0);}};
+                    return {start:function(){run=true;last=0;addEventListener('resize',resize);resize();raf=requestAnimationFrame(frame);},stop:function(){run=false;cancelAnimationFrame(raf);removeEventListener('resize',resize);x.clearRect(0,0,W||0,H||0);}};
                 })());
 
                 /* ---- Arka plan ormanı: kodla üretilen, kar kapaklı, katmanlı çamlar ---- */
@@ -3605,8 +3666,7 @@
 
                 /* ---- Kar, 2. katman: OPAK (tam dolu) taneler. 1. katmandaki yumuşak beyaz kar aynen duruyor ---- */
                 mods.push((function(){
-                    var c=document.getElementById('xmas-snow2'),x=c.getContext('2d'),raf=0,run=false;
-                    var W,H,dpr=Math.min(window.devicePixelRatio||1,1.5),fl=[];
+                    var fl=[],fw=0;
                     var reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
                     function R(a,b){return a+Math.random()*(b-a);}
                     /* opak disk: tam beyaz dolgu + ince soğuk mavi kenar (beyaz zeminde de seçilsin diye) */
@@ -3618,30 +3678,28 @@
                         g.lineWidth=2.4;g.strokeStyle='rgba(125,172,215,.6)';g.stroke();
                         return k;
                     })();
-                    function make(init){
+                    function make(init,W,H){
                         var r=Math.random(),f={x:R(0,W),y:init?R(0,H):R(-40,-8),ph:R(0,6.283)};
                         if(r<.5){f.size=R(4,7);f.vy=R(.9,1.5);f.d=.7;}
                         else if(r<.88){f.size=R(7,11);f.vy=R(1.4,2.1);f.d=1;}
                         else{f.size=R(12,17);f.vy=R(2,2.8);f.d=1.3;}
                         return f;
                     }
-                    function resize(){
-                        W=innerWidth;H=innerHeight;c.width=W*dpr;c.height=H*dpr;x.setTransform(dpr,0,0,dpr,0,0);
-                        var n=Math.round(Math.min(45,Math.max(16,W*H/40000)));
-                        fl=[];for(var i=0;i<n;i++)fl.push(make(true));
-                    }
-                    function frame(t){
-                        x.clearRect(0,0,W,H);
+                    function draw(t,x,W,H,k){
+                        if(W!==fw){
+                            fw=W;fl=[];
+                            var num=Math.round(Math.min(45,Math.max(16,W*H/40000)));
+                            for(var j=0;j<num;j++)fl.push(make(true,W,H));
+                        }
                         var wind=Math.sin(t*.00028)*.55+Math.sin(t*.00067)*.35+.25;
                         for(var i=0;i<fl.length;i++){
                             var f=fl[i];
-                            f.ph+=.016;f.y+=f.vy;f.x+=(wind*1.2+Math.sin(f.ph)*.6)*f.d;
-                            if(f.y>H+30||f.x>W+30||f.x<-30){var n=make(false);if(f.x>W+30)n.x=R(-20,0);else if(f.x<-30)n.x=W+10;fl[i]=n;continue;}
+                            f.ph+=.016*k;f.y+=f.vy*k;f.x+=(wind*1.2+Math.sin(f.ph)*.6)*f.d*k;
+                            if(f.y>H+30||f.x>W+30||f.x<-30){var n=make(false,W,H);if(f.x>W+30)n.x=R(-20,0);else if(f.x<-30)n.x=W+10;fl[i]=n;continue;}
                             x.drawImage(disc,f.x-f.size/2,f.y-f.size/2,f.size,f.size);
                         }
-                        if(!reduce&&run)raf=requestAnimationFrame(frame);
                     }
-                    return {start:function(){run=true;addEventListener('resize',resize);resize();raf=requestAnimationFrame(frame);},stop:function(){run=false;cancelAnimationFrame(raf);removeEventListener('resize',resize);x.clearRect(0,0,W||0,H||0);}};
+                    return {start:function(){fw=0;ust=draw;},stop:function(){ust=null;}};
                 })());
 
                 var active=false;
